@@ -59,3 +59,26 @@ export async function geminiRaw(body: object): Promise<any> { // eslint-disable-
     return await res.json();
   } catch { return null; }
 }
+
+// Streaming (SSE): mengalirkan potongan respons Gemini satu per satu.
+export async function* geminiStream(body: object): AsyncGenerator<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const model = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
+  const gc = { ...((body as { generationConfig?: object }).generationConfig ?? {}), ...think(model) };
+  const res = await fetch(`${BASE}/${model}:streamGenerateContent?alt=sse`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY! },
+    body: JSON.stringify({ ...(body as object), generationConfig: gc }) });
+  if (!res.ok || !res.body) { console.error('[gemini stream]', model, res.status, (await res.text()).slice(0, 400)); throw new Error('gemini ' + res.status); }
+  const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+  while (true) {
+    const { done, value } = await reader.read(); if (done) break;
+    buf = (buf + dec.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+    let i: number;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+      for (const line of ev.split('\n')) if (line.startsWith('data:')) {
+        const d = line.slice(5).trim(); if (d && d !== '[DONE]') { try { yield JSON.parse(d); } catch { /* abaikan potongan rusak */ } }
+      }
+    }
+  }
+}

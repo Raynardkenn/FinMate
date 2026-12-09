@@ -20,13 +20,16 @@ export default function AI() {
     await count(); setBusy(false);
   }
   useEffect(() => { count().then(n => { if (n > 0) process(); }); }, []); // eslint-disable-line
+  const showCard = busy || error || (pending ?? 0) > 0;
   return (
     <div style={{ display: 'grid', gap: 16, maxWidth: 760 }}>
       <Chat />
       <SmartInput />
-      <div className="card"><h3 style={{ marginTop: 0 }}>Status pencarian AI</h3>
-        {error && <div className="alert" role="alert">{error}</div>}
-        <p className="muted">{pending === null ? 'Memeriksa…' : pending === 0 ? 'Semua transaksi sudah bisa dicari.' : `${pending} transaksi belum diproses.`}</p>
-        <button className="btn" onClick={process} disabled={busy || pending === 0}>{busy ? 'Memproses…' : 'Proses sekarang'}</button></div>
+      {showCard ? (
+        <div className="card"><h3 style={{ marginTop: 0 }}>Menyiapkan pencarian AI</h3>
+          {error && <div className="alert" role="alert">{error}</div>}
+          <p className="muted">{busy ? 'Memproses transaksi baru…' : `${pending} transaksi belum bisa dicari AI.`}</p>
+          <button className="btn" onClick={process} disabled={busy}>{busy ? 'Memproses…' : 'Proses sekarang'}</button></div>
+      ) : pending === 0 && <p className="muted">✓ Semua transaksi sudah bisa dicari AI.</p>}
     </div>);
 }

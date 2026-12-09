@@ -47,7 +47,7 @@ export default function SmartInput() {
   return (
     <div className="card">
       <h2 style={{ marginTop: 0 }}>AI Smart Input</h2>
-      <p className="muted">Paste catatan bebas. AI membuat <strong>draf</strong>, kamu cek dulu sebelum disimpan.</p>
+      <p className="muted">Paste catatan bebas. AI akan membuat Transaksi Otomatis, cek dulu sebelum disimpan.</p>
       {error && <div className="alert" role="alert">{error}</div>}
       {ok && <div className="alert ok">{ok}</div>}
       <div className="field"><label htmlFor="si">Catatan</label>

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authed } from '@/lib/serverAuth';
-import { embedMany, geminiRaw } from '@/lib/gemini';
+import { embedMany, geminiStream } from '@/lib/gemini';
 export const runtime = 'nodejs';
 
 type Args = Record<string, unknown>;
@@ -74,20 +74,39 @@ export async function POST(req: Request) {
   sys += `\nDATA TERKINI (dihitung database, boleh langsung dipakai): budget aktif=${JSON.stringify(bud)}; ringkasan bulan ini=${JSON.stringify(sum)}. ` +
     `Panggil tool hanya jika butuh rentang/kategori lain, pencarian transaksi, saldo wallet, atau pembagian dana untuk jumlah hari tertentu.`;
 
-  try {
-    for (let i = 0; i < 5; i++) {
-      const r = await geminiRaw({ systemInstruction: { parts: [{ text: sys }] }, contents, tools: [{ functionDeclarations: DECL }], generationConfig: { temperature: 0.3 } });
-      const content = r?.candidates?.[0]?.content;
-      if (!content) break;
-      const calls = (content.parts ?? []).filter((p: Args) => p.functionCall);
-      if (!calls.length) return NextResponse.json({ reply: (content.parts ?? []).map((p: Args) => p.text ?? '').join('').trim(), matches, used });
-      contents.push(content);
-      const out = await Promise.all(calls.map(async (c: { functionCall: { name: string; args?: Args } }) => {
-        used.push(c.functionCall.name);
-        return { functionResponse: { name: c.functionCall.name, response: { result: await run(c.functionCall.name, c.functionCall.args ?? {}) } } };
-      }));
-      contents.push({ role: 'user', parts: out });
-    }
-  } catch { /* jatuh ke error di bawah */ }
-  return NextResponse.json({ error: 'ai_failed' }, { status: 502 });
+  const LABEL: Record<string, string> = { get_budget_status: 'Memeriksa budget…', get_spending_summary: 'Menghitung pengeluaran…',
+    get_wallet_balances: 'Melihat saldo wallet…', search_transactions: 'Mencari transaksi…', split_budget: 'Menghitung pembagian dana…' };
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(ctrl) {
+      const send = (o: object) => ctrl.enqueue(enc.encode(JSON.stringify(o) + '\n'));
+      try {
+        for (let i = 0; i < 5; i++) {
+          const parts: Record<string, unknown>[] = []; let hasCall = false;
+          send({ t: 'status', v: i === 0 ? 'Memikirkan jawaban…' : 'Menyusun jawaban…' });
+          for await (const chunk of geminiStream({ systemInstruction: { parts: [{ text: sys }] }, contents,
+            tools: [{ functionDeclarations: DECL }], generationConfig: { temperature: 0.3 } })) {
+            for (const p of chunk?.candidates?.[0]?.content?.parts ?? []) {
+              parts.push(p);
+              if (p.functionCall) hasCall = true;
+              else if (typeof p.text === 'string' && !p.thought) send({ t: 'text', v: p.text });
+            }
+          }
+          if (!hasCall) { send({ t: 'done', matches, used }); ctrl.close(); return; }
+          contents.push({ role: 'model', parts });
+          const calls = parts.filter(p => p.functionCall) as unknown as { functionCall: { name: string; args?: Args } }[];
+          calls.forEach(c => send({ t: 'status', v: LABEL[c.functionCall.name] ?? 'Mengambil data…' }));
+          const out = await Promise.all(calls.map(async c => {
+            used.push(c.functionCall.name);
+            return { functionResponse: { name: c.functionCall.name, response: { result: await run(c.functionCall.name, c.functionCall.args ?? {}) } } };
+          }));
+          contents.push({ role: 'user', parts: out });
+        }
+        send({ t: 'error' });
+      } catch { send({ t: 'error' }); }
+      ctrl.close();
+    },
+  });
+  return new Response(stream, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache, no-transform',
+    'Content-Encoding': 'identity', 'X-Accel-Buffering': 'no' } });
 }
