@@ -18,7 +18,14 @@ export default function Wallets() {
   async function add(e: React.FormEvent) {
     e.preventDefault(); setError(''); setBusy(true);
     const { error } = await supabase.from('wallets').insert({ name: name.trim(), type, initial_balance: digits(init) });
-    if (error) setError('Gagal menyimpan wallet.'); else { setName(''); setInit(''); await load(); }
+    if (error) {
+  console.error('Gagal menyimpan wallet:', error);
+  setError(error.message);
+} else {
+  setName('');
+  setInit('');
+  await load();
+}
     setBusy(false);
   }
   async function remove(id: string) {
