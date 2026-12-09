@@ -1,120 +1,100 @@
+
 {
- "title": "FinMate - Monitoring",
- "uid": "finmate",
- "schemaVersion": 39,
- "time": {
-  "from": "now-30m",
-  "to": "now"
- },
- "refresh": "10s",
- "panels": [
-  {
-   "id": 1,
-   "type": "timeseries",
-   "title": "Request rate - layanan finmate-web (req/s, 30 menit terakhir)",
-   "gridPos": {
-    "x": 0,
-    "y": 0,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "reqps"
-    }
-   },
-   "targets": [
-    {
-     "expr": "sum(rate(http_requests_total{service=\"finmate-web\",route!=\"/_next\"}[1m]))",
-     "legendFormat": "req/s",
-     "refId": "A"
-    }
-   ]
+  "title": "FinMate - Synthetic Monitoring",
+  "uid": "finmate",
+  "schemaVersion": 39,
+  "version": 2,
+  "time": {
+    "from": "now-30m",
+    "to": "now"
   },
-  {
-   "id": 2,
-   "type": "timeseries",
-   "title": "Waktu respons p95 - finmate-web (ms, 30 menit terakhir)",
-   "gridPos": {
-    "x": 12,
-    "y": 0,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "ms"
-    }
-   },
-   "targets": [
+  "refresh": "10s",
+  "panels": [
     {
-     "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{service=\"finmate-web\",route!=\"/_next\"}[5m]))) * 1000",
-     "legendFormat": "p95 (ms)",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "id": 3,
-   "type": "timeseries",
-   "title": "CPU proses Node - finmate-web (% dari 1 core)",
-   "gridPos": {
-    "x": 0,
-    "y": 8,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percent"
-    }
-   },
-   "targets": [
+      "id": 1,
+      "type": "timeseries",
+      "title": "Request Rate (req/s)",
+      "description": "Jumlah request synthetic probe per detik ke FinMate production.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(finmate_probe_requests_total[1m]))",
+          "legendFormat": "Request/s",
+          "refId": "A"
+        }
+      ]
+    },
     {
-     "expr": "rate(process_cpu_seconds_total{service=\"finmate-web\"}[1m]) * 100",
-     "legendFormat": "CPU %",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "id": 4,
-   "type": "timeseries",
-   "title": "Memori (RSS) proses Node - finmate-web (bytes)",
-   "gridPos": {
-    "x": 12,
-    "y": 8,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "bytes"
-    }
-   },
-   "targets": [
+      "id": 2,
+      "type": "timeseries",
+      "title": "Response Time p95 (ms)",
+      "description": "Persentil ke-95 waktu respons HTTP dari synthetic probe.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(finmate_probe_duration_seconds_bucket[5m]))) * 1000",
+          "legendFormat": "p95 (ms)",
+          "refId": "A"
+        }
+      ]
+    },
     {
-     "expr": "process_resident_memory_bytes{service=\"finmate-web\"}",
-     "legendFormat": "RAM",
-     "refId": "A"
+      "id": 3,
+      "type": "timeseries",
+      "title": "Success Rate (%)",
+      "description": "Persentase probe yang memperoleh respons HTTP 2xx.",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        }
+      },
+      "targets": [
+        {
+          "expr": "100 * sum(rate(finmate_probe_requests_total{status=~\"2..\"}[5m])) / sum(rate(finmate_probe_requests_total[5m]))",
+          "legendFormat": "Success rate",
+          "refId": "A"
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }
