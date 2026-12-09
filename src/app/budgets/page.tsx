@@ -15,25 +15,84 @@ export default function Budgets() {
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
 
   async function load() {
+    const { data: userData } = await supabase.auth.getUser();
+
+console.log('Logged-in user ID:', userData.user?.id);
+console.log('Logged-in email:', userData.user?.email);
     const [b, c] = await Promise.all([
       supabase.from('budget_progress').select('*').order('end_date', { ascending: false }),
       supabase.from('categories').select('id,name').eq('type', 'expense').order('name')]);
-    if (b.error || c.error) { setError('Gagal memuat budget.'); return; }
+    if (b.error || c.error) {
+  console.error('Budgets load error:', {
+    budgets: b.error,
+    categories: c.error
+  });
+
+  setError(
+    b.error?.message ||
+    c.error?.message ||
+    'Gagal memuat budget.'
+  );
+  return;
+}
     setItems(b.data.map(x => ({ ...x, limit_amount: Number(x.limit_amount), spent: Number(x.spent), remaining: Number(x.remaining), pct: Number(x.pct) })));
-    setCats(c.data); setCatId(p => p || c.data[0]?.id || '');
+    setCats(c.data);
+setCatId(p => p || c.data[0]?.id || '');
+
+console.log('Budget category data:', c.data);
+console.log('Budget category error:', c.error);
   }
   useEffect(() => { load(); }, []);
 
-  async function add(e: React.FormEvent) {
-    e.preventDefault(); setError('');
-    const lim = digits(limit);
-    if (lim <= 0) return setError('Limit harus lebih dari 0.');
-    if (end < start) return setError('Tanggal akhir tidak boleh sebelum tanggal mulai.');
-    setBusy(true);
-    const { error } = await supabase.from('budgets').insert({ category_id: catId, limit_amount: lim, start_date: start, end_date: end });
-    if (error) setError('Gagal menyimpan budget.'); else { setLimit(''); await load(); }
-    setBusy(false);
+  
+async function add(e: React.FormEvent) {
+  e.preventDefault();
+  setError('');
+
+  const lim = digits(limit);
+
+  if (lim <= 0) {
+    return setError('Limit harus lebih dari 0.');
   }
+
+  if (end < start) {
+    return setError('Tanggal akhir tidak boleh sebelum tanggal mulai.');
+  }
+
+  if (!catId) {
+    return setError('Pilih kategori terlebih dahulu.');
+  }
+
+  setBusy(true);
+
+  const { data, error } = await supabase
+    .from('budgets')
+    .insert({
+      category_id: catId,
+      limit_amount: lim,
+      start_date: start,
+      end_date: end
+    })
+    .select();
+
+  if (error) {
+    console.error('Gagal menyimpan budget:', {
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+      code: error.code
+    });
+
+    setError(error.message);
+  } else {
+    console.log('Budget berhasil disimpan:', data);
+    setLimit('');
+    await load();
+  }
+
+  setBusy(false);
+}
+
   async function remove(id: string) {
     if (!confirm('Hapus budget ini?')) return;
     const { error } = await supabase.from('budgets').delete().eq('id', id);

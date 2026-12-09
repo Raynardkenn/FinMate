@@ -22,9 +22,28 @@ export default function Transactions() {
         .order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(100),
       supabase.from('wallets').select('id,name').eq('is_active', true).order('name'),
       supabase.from('categories').select('id,name,type').order('name')]);
-    if (t.error || w.error || c.error) { setError('Gagal memuat data.'); return; }
+    if (t.error || w.error || c.error) {
+  console.error('Transactions load error:', {
+    transactions: t.error,
+    wallets: w.error,
+    categories: c.error
+  });
+
+  setError(
+    t.error?.message ||
+    w.error?.message ||
+    c.error?.message ||
+    'Gagal memuat data.'
+  );
+  return;
+}
     setTxs((t.data as unknown as Tx[]).map(x => ({ ...x, amount: Number(x.amount) })));
-    setWallets(w.data); setCats(c.data);
+    setWallets(w.data);
+setCats(c.data);
+
+console.log('Wallet data:', w.data);
+console.log('Category data:', c.data);
+console.log('Category error:', c.error);
     setWalletId(p => p || w.data[0]?.id || '');
   }
   useEffect(() => { load(); }, []);
